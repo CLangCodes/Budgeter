@@ -1,12 +1,12 @@
 using Application.Abstractions.Authentication;
 using Application.Users;
 using Domain.Users;
-using Infrastructure.Authorization;
 using Infrastructure.Data;
 using Infrastructure.Identity;
-using Infrastructure.Time;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 using SharedKernel;
 
 namespace Infrastructure.Authentication;
@@ -15,21 +15,18 @@ internal sealed class IdentityService(
     IDateTimeProvider dateTimeProvider,
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
-    TokenProvider tokenProvider) : IIdentityService
+    TokenProvider tokenProvider,
+    IOptions<JwtOptions> jwtOptions) : IIdentityService
 {
     public async Task<Result<TokenResponse>> LoginUser(
         string email,
         string password,
         bool rememberMe)
     {
-        // rememberMe is intentionally unused until refresh tokens are implemented.
+        // rememberMe is intentionally unused; refresh token lifetime comes from JwtOptions.
         var normalizedEmail = userManager.NormalizeEmail(email);
 
-        var user = await userManager.Users
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-                    .ThenInclude(r => r.Claims)
-            .AsSplitQuery()
+        ApplicationUser? user = await UsersWithRoles()
             .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail);
 
         if (user is null)
@@ -42,30 +39,12 @@ internal sealed class IdentityService(
         if (!check.Succeeded)
             return Result.Failure<TokenResponse>(UserErrors.LoginFailed);
 
-        var accessToken = await tokenProvider.Create(user);
-
-        var refreshToken = await context.RefreshTokens
-            .FirstOrDefaultAsync(r => r.UserId == user.Id);
-        if (refreshToken is not null)
-        {
-            refreshToken.Token = tokenProvider.GenerateRefreshToken();
-            refreshToken.ExpiresOnUtc = dateTimeProvider.UtcNow.AddDays(1);
-        } else
-        {
-            refreshToken = new RefreshToken
-            {
-                Id = Guid.NewGuid(),
-                UserId = user.Id,
-                Token = tokenProvider.GenerateRefreshToken(),
-                ExpiresOnUtc = dateTimeProvider.UtcNow.AddDays(1) // ToDo: Configure this in ApplicationSettings
-            };
-        
-        context.RefreshTokens.Add(refreshToken);
-        }
-        
+        // Every login is its own session: a new family, independent of other devices.
+        (string refreshToken, RefreshToken stored) = NewRefreshToken(user.Id, familyId: Guid.NewGuid());
+        context.RefreshTokens.Add(stored);
         await context.SaveChangesAsync();
 
-        return new TokenResponse(accessToken, refreshToken.Token);
+        return new TokenResponse(tokenProvider.Create(user), refreshToken);
     }
 
     public async Task<Result<Guid>> RegisterUser(
@@ -107,9 +86,9 @@ internal sealed class IdentityService(
                 Email = user.Email!
             }
             : Result.Failure<UserResponse>(UserErrors.NotFoundByEmail);
-        
+
     }
-    
+
     public async Task<Result<UserResponse>> GetUserById(string userId)
     {
         var user = await userManager.FindByIdAsync(userId);
@@ -125,8 +104,8 @@ internal sealed class IdentityService(
     }
 
     public async Task<Result<UserResponse>> UpdateUser(
-        string userId, 
-        string phoneNumber, 
+        string userId,
+        string phoneNumber,
         bool enableNotifications)
     {
         var user = await userManager.FindByIdAsync(userId);
@@ -138,7 +117,7 @@ internal sealed class IdentityService(
 
         if (user.EnableNotifications != enableNotifications)
             user.EnableNotifications = enableNotifications;
-            
+
         await userManager.UpdateAsync(user);
 
         return new UserResponse()
@@ -149,44 +128,123 @@ internal sealed class IdentityService(
         };
     }
 
+    /// <summary>
+    /// Redeems a refresh token: rotates it (the presented token is revoked and replaced in
+    /// the same family) and issues a new access token.
+    /// <list type="bullet">
+    /// <item>Unknown or expired token: rejected.</item>
+    /// <item>Already revoked token: a replay of a rotated or logged-out token, which means it
+    /// leaked. The whole family is revoked so the thief and the victim are both signed out
+    /// of that session.</item>
+    /// <item>User locked out: rejected, so a lockout also stops sessions that already exist.</item>
+    /// </list>
+    /// Every rejection returns the same error so callers learn nothing about which case applied.
+    /// </summary>
     public async Task<Result<TokenResponse>> LoginWithRefreshTokenCommand(string RefreshToken)
     {
-        RefreshToken? refreshToken = await context.RefreshTokens
-            .Include(r => r.User)
-                .ThenInclude(u => u.UserRoles)
-                    .ThenInclude(ur => ur.Role)
-                        .ThenInclude(r => r.Claims)
-            .FirstOrDefaultAsync(r => r.Token == RefreshToken);
+        DateTime now = dateTimeProvider.UtcNow;
+        string presentedHash = TokenProvider.HashRefreshToken(RefreshToken ?? string.Empty);
 
-        if (refreshToken is null
-            || refreshToken.ExpiresOnUtc < dateTimeProvider.UtcNow)
-            return Result.Failure<TokenResponse>(UserErrors.RefreshTokenExpired);
-        
-        string accessToken = await tokenProvider.Create(refreshToken.User);
+        RefreshToken? presented = await context.RefreshTokens
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.TokenHash == presentedHash);
 
-        refreshToken.Token = tokenProvider.GenerateRefreshToken();
-        refreshToken.ExpiresOnUtc = dateTimeProvider.UtcNow.AddDays(1); // ToDo: Configure in AppSettings
+        if (presented is null || presented.ExpiresOnUtc <= now)
+            return Result.Failure<TokenResponse>(UserErrors.InvalidRefreshToken);
 
-        await context.SaveChangesAsync();
-        return new TokenResponse(accessToken, refreshToken.Token);
+        if (presented.RevokedOnUtc is not null)
+        {
+            await RevokeFamilyAsync(presented.FamilyId, now);
+            return Result.Failure<TokenResponse>(UserErrors.InvalidRefreshToken);
+        }
+
+        ApplicationUser? user = await UsersWithRoles()
+            .FirstOrDefaultAsync(u => u.Id == presented.UserId);
+        if (user is null || await userManager.IsLockedOutAsync(user))
+            return Result.Failure<TokenResponse>(UserErrors.InvalidRefreshToken);
+
+        (string replacementToken, RefreshToken replacement) = NewRefreshToken(user.Id, presented.FamilyId);
+
+        await using (IDbContextTransaction transaction = await context.Database.BeginTransactionAsync())
+        {
+            // Claim the presented token atomically. If a concurrent request already rotated it,
+            // zero rows match: treat that exactly like a replay.
+            int claimed = await context.RefreshTokens
+                .Where(r => r.Id == presented.Id && r.RevokedOnUtc == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.RevokedOnUtc, now)
+                    .SetProperty(r => r.ReplacedById, replacement.Id));
+
+            if (claimed == 0)
+            {
+                await transaction.RollbackAsync();
+                await RevokeFamilyAsync(presented.FamilyId, now);
+                return Result.Failure<TokenResponse>(UserErrors.InvalidRefreshToken);
+            }
+
+            context.RefreshTokens.Add(replacement);
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        return new TokenResponse(tokenProvider.Create(user), replacementToken);
     }
 
+    /// <summary>
+    /// Ends the session the token belongs to by revoking its whole family. Only the caller's
+    /// own tokens match; anything else is a silent no-op.
+    /// </summary>
     public async Task<Result> RevokeRefreshToken(Guid userId, string refreshToken)
     {
-        // Scoped to the caller: a token belonging to someone else is never touched.
-        await context.RefreshTokens
-            .Where(r => r.UserId == userId && r.Token == refreshToken)
-            .ExecuteDeleteAsync();
+        string hash = TokenProvider.HashRefreshToken(refreshToken ?? string.Empty);
+
+        Guid? familyId = await context.RefreshTokens
+            .Where(r => r.UserId == userId && r.TokenHash == hash)
+            .Select(r => (Guid?)r.FamilyId)
+            .FirstOrDefaultAsync();
+
+        if (familyId is { } family)
+        {
+            await RevokeFamilyAsync(family, dateTimeProvider.UtcNow);
+        }
 
         return Result.Success();
     }
 
+    /// <summary>Ends every session belonging to the user.</summary>
     public async Task<Result> RevokeRefreshTokens(Guid userId)
     {
+        DateTime now = dateTimeProvider.UtcNow;
         await context.RefreshTokens
-            .Where(r => r.UserId == userId)
-            .ExecuteDeleteAsync();
+            .Where(r => r.UserId == userId && r.RevokedOnUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.RevokedOnUtc, now));
 
         return Result.Success();
     }
+
+    private IQueryable<ApplicationUser> UsersWithRoles() =>
+        userManager.Users
+            .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role);
+
+    private (string Token, RefreshToken Stored) NewRefreshToken(Guid userId, Guid familyId)
+    {
+        string token = TokenProvider.GenerateRefreshToken();
+        DateTime now = dateTimeProvider.UtcNow;
+
+        return (token, new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            TokenHash = TokenProvider.HashRefreshToken(token),
+            FamilyId = familyId,
+            CreatedOnUtc = now,
+            ExpiresOnUtc = now.AddDays(jwtOptions.Value.RefreshTokenExpirationInDays)
+        });
+    }
+
+    private Task<int> RevokeFamilyAsync(Guid familyId, DateTime now) =>
+        context.RefreshTokens
+            .Where(r => r.FamilyId == familyId && r.RevokedOnUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.RevokedOnUtc, now));
 }

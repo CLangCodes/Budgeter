@@ -58,20 +58,42 @@ public sealed class BudgetBuddyFactory : WebApplicationFactory<Program>
         HttpClient client = CreateClient();
 
         HttpResponseMessage register = await client.PostAsJsonAsync(
-            "/v1/users/register",
+            "/users/register",
             new { email, password, enableNotifications = false });
         await EnsureSuccessAsync(register, "register");
 
+        return await LoginAsync(email, password);
+    }
+
+    /// <summary>
+    /// Logs an existing user in. Each call is a separate session (its own refresh token family),
+    /// like signing in on another device.
+    /// </summary>
+    public async Task<AuthenticatedClient> LoginAsync(string email, string password = DefaultPassword)
+    {
+        HttpClient client = CreateClient();
+
         HttpResponseMessage login = await client.PostAsJsonAsync(
-            "/v1/users/login",
+            "/users/login",
             new { email, password });
         await EnsureSuccessAsync(login, "login");
 
-        LoginResponse body = (await login.Content.ReadFromJsonAsync<LoginResponse>())!;
+        TokenPair tokens = (await login.Content.ReadFromJsonAsync<LoginResponse>())!.TokenResponse;
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", body.TokenResponse.AccessToken);
+            new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
 
-        return new AuthenticatedClient(client, email, body.TokenResponse.AccessToken, body.TokenResponse.RefreshToken);
+        return new AuthenticatedClient(client, email, tokens.AccessToken, tokens.RefreshToken);
+    }
+
+    /// <summary>Calls the refresh endpoint anonymously, as a client whose access token expired would.</summary>
+    public Task<HttpResponseMessage> RefreshAsync(string refreshToken) =>
+        CreateClient().PostAsJsonAsync("/users/refresh", new { refreshToken });
+
+    /// <summary>Reads the token pair from a successful login or refresh response.</summary>
+    public static async Task<TokenPair> ReadTokensAsync(HttpResponseMessage response)
+    {
+        await EnsureSuccessAsync(response, "read tokens");
+        return (await response.Content.ReadFromJsonAsync<LoginResponse>())!.TokenResponse;
     }
 
     protected override void Dispose(bool disposing)
@@ -101,7 +123,7 @@ public sealed class BudgetBuddyFactory : WebApplicationFactory<Program>
     }
 
     private sealed record LoginResponse(TokenPair TokenResponse);
-    private sealed record TokenPair(string AccessToken, string RefreshToken);
+    public sealed record TokenPair(string AccessToken, string RefreshToken);
 }
 
 public sealed record AuthenticatedClient(

@@ -17,7 +17,7 @@ internal sealed class Logout : IEndpoint
 
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("/v1/users/logout", async (
+        app.MapPost("/users/logout", async (
             [FromBody]
             Request request,
             ICommandHandler<LogoutCommand> handler,
@@ -32,7 +32,7 @@ internal sealed class Logout : IEndpoint
         .Produces(StatusCodes.Status204NoContent)
         .ProducesProblem(StatusCodes.Status401Unauthorized);
 
-        app.MapPost("/v1/users/logout-all", async (
+        app.MapPost("/users/logout-all", async (
             ICommandHandler<LogoutAllCommand> handler,
             CancellationToken cancellationToken) =>
         {

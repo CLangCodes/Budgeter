@@ -8,9 +8,10 @@ public static class UserErrors
         "Users.LoginFailed",
         "Invalid email or password.");
 
-    public static readonly Error RefreshTokenExpired = Error.Problem(
-        "Users.RefreshTokenExpired",
-        "The Refresh Token has Expired.");
+    /// <summary>One error for unknown, expired, revoked and locked-out cases alike.</summary>
+    public static readonly Error InvalidRefreshToken = Error.Unauthorized(
+        "Users.InvalidRefreshToken",
+        "The refresh token is invalid or has expired. Sign in again.");
 
     public static readonly Error LockedOut = Error.Unauthorized(
         "Users.LockedOut",

@@ -18,6 +18,7 @@ app.MapEndpoints();
 app.ApplyMigrations();
 await app.SeedIdentityRolesAsync();
 await app.BackfillOwnershipAsync();
+await app.PurgeExpiredRefreshTokensAsync();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {

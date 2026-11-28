@@ -12,7 +12,7 @@ public sealed class UserEndpointTests(BudgetBuddyFactory factory) : IClassFixtur
     {
         AuthenticatedClient user = await factory.RegisterAndLoginAsync();
 
-        JsonElement me = await TestApi.ReadSuccessAsync<JsonElement>(await user.Client.GetAsync("/v1/users/me"));
+        JsonElement me = await TestApi.ReadSuccessAsync<JsonElement>(await user.Client.GetAsync("/users/me"));
 
         Assert.Equal(user.Email, me.GetProperty("email").GetString());
     }
@@ -23,12 +23,12 @@ public sealed class UserEndpointTests(BudgetBuddyFactory factory) : IClassFixtur
         AuthenticatedClient user = await factory.RegisterAndLoginAsync();
         AuthenticatedClient other = await factory.RegisterAndLoginAsync();
 
-        HttpResponseMessage update = await user.Client.PutAsJsonAsync("/v1/users/me",
+        HttpResponseMessage update = await user.Client.PutAsJsonAsync("/users/me",
             new { phoneNumber = "+15555550123", enableNotification = true });
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
 
-        JsonElement mine = await TestApi.ReadSuccessAsync<JsonElement>(await user.Client.GetAsync("/v1/users/me"));
-        JsonElement theirs = await TestApi.ReadSuccessAsync<JsonElement>(await other.Client.GetAsync("/v1/users/me"));
+        JsonElement mine = await TestApi.ReadSuccessAsync<JsonElement>(await user.Client.GetAsync("/users/me"));
+        JsonElement theirs = await TestApi.ReadSuccessAsync<JsonElement>(await other.Client.GetAsync("/users/me"));
         Assert.Equal("+15555550123", mine.GetProperty("phoneNumber").GetString());
         Assert.Equal(string.Empty, theirs.GetProperty("phoneNumber").GetString());
     }
@@ -36,14 +36,14 @@ public sealed class UserEndpointTests(BudgetBuddyFactory factory) : IClassFixtur
     [Theory]
     [InlineData("GET", "/users/{0}")]
     [InlineData("PUT", "/users/{0}")]
-    [InlineData("GET", "/v1/users/{0}")]
+    [InlineData("GET", "/v1/users/me")] // user routes are unversioned
     [InlineData("DELETE", "/users/revoke/{0}")]
     public async Task Id_based_user_routes_no_longer_exist(string method, string template)
     {
         AuthenticatedClient caller = await factory.RegisterAndLoginAsync();
         AuthenticatedClient victim = await factory.RegisterAndLoginAsync();
         JsonElement victimProfile = await TestApi.ReadSuccessAsync<JsonElement>(
-            await victim.Client.GetAsync("/v1/users/me"));
+            await victim.Client.GetAsync("/users/me"));
         string victimId = victimProfile.GetProperty("id").GetString()!;
 
         var request = new HttpRequestMessage(new HttpMethod(method), string.Format(template, victimId));
@@ -62,9 +62,9 @@ public sealed class UserEndpointTests(BudgetBuddyFactory factory) : IClassFixtur
     {
         AuthenticatedClient user = await factory.RegisterAndLoginAsync();
 
-        HttpResponseMessage logout = await user.Client.PostAsync("/v1/users/logout-all", content: null);
+        HttpResponseMessage logout = await user.Client.PostAsync("/users/logout-all", content: null);
         HttpResponseMessage refresh = await factory.CreateClient().PostAsJsonAsync(
-            "/v1/users/refresh", new { refreshToken = user.RefreshToken });
+            "/users/refresh", new { refreshToken = user.RefreshToken });
 
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         Assert.False(refresh.IsSuccessStatusCode);
@@ -77,9 +77,9 @@ public sealed class UserEndpointTests(BudgetBuddyFactory factory) : IClassFixtur
         AuthenticatedClient victim = await factory.RegisterAndLoginAsync();
 
         HttpResponseMessage logout = await attacker.Client.PostAsJsonAsync(
-            "/v1/users/logout", new { refreshToken = victim.RefreshToken });
+            "/users/logout", new { refreshToken = victim.RefreshToken });
         HttpResponseMessage victimRefresh = await factory.CreateClient().PostAsJsonAsync(
-            "/v1/users/refresh", new { refreshToken = victim.RefreshToken });
+            "/users/refresh", new { refreshToken = victim.RefreshToken });
 
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode); // no-op, nothing revealed
         Assert.Equal(HttpStatusCode.OK, victimRefresh.StatusCode);
@@ -90,9 +90,9 @@ public sealed class UserEndpointTests(BudgetBuddyFactory factory) : IClassFixtur
     {
         AuthenticatedClient user = await factory.RegisterAndLoginAsync();
 
-        await user.Client.PostAsJsonAsync("/v1/users/logout", new { refreshToken = user.RefreshToken });
+        await user.Client.PostAsJsonAsync("/users/logout", new { refreshToken = user.RefreshToken });
         HttpResponseMessage refresh = await factory.CreateClient().PostAsJsonAsync(
-            "/v1/users/refresh", new { refreshToken = user.RefreshToken });
+            "/users/refresh", new { refreshToken = user.RefreshToken });
 
         Assert.False(refresh.IsSuccessStatusCode);
     }

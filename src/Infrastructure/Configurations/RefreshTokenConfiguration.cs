@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Infrastructure.Configurations;
 
-internal sealed class RefreshTokenConfiguration 
+internal sealed class RefreshTokenConfiguration
     : IEntityTypeConfiguration<RefreshToken>
 {
     public void Configure(
@@ -12,14 +12,16 @@ internal sealed class RefreshTokenConfiguration
     {
         builder.HasKey(r => r.Id);
 
-        builder.Property(r => r.Token)
-            .HasMaxLength(200);
+        // SHA-256 as hex is always 64 characters.
+        builder.Property(r => r.TokenHash)
+            .HasMaxLength(64);
 
-        builder.HasIndex(r => r.Token)
+        builder.HasIndex(r => r.TokenHash)
             .IsUnique();
-            
-        builder.HasIndex(r => r.UserId)
-            .IsUnique();
+
+        // Not unique: one row per session per rotation.
+        builder.HasIndex(r => r.UserId);
+        builder.HasIndex(r => r.FamilyId);
 
         builder.HasOne(r => r.User)
             .WithMany()

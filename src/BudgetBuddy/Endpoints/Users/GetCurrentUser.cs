@@ -11,7 +11,7 @@ internal sealed class GetCurrentUser : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("/v1/users/me", async (
+        app.MapGet("/users/me", async (
             IQueryHandler<GetCurrentUserQuery, UserResponse> handler,
             CancellationToken cancellationToken) =>
         {

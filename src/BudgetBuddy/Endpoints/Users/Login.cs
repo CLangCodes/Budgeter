@@ -18,7 +18,7 @@ internal sealed class Login : IEndpoint
 
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("/v1/users/login", async (
+        app.MapPost("/users/login", async (
             Request request,
             ICommandHandler<LoginUserCommand, TokenResponse> handler,
             CancellationToken cancellationToken) =>

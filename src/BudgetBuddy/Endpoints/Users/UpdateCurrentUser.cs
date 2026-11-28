@@ -14,7 +14,7 @@ internal sealed class UpdateCurrentUser : IEndpoint
 
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPut("/v1/users/me", async (
+        app.MapPut("/users/me", async (
             [FromBody]
             Request request,
             ICommandHandler<UpdateCurrentUserCommand, UserResponse> handler,
