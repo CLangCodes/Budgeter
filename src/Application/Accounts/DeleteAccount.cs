@@ -23,6 +23,14 @@ internal sealed class DeleteAccountCommandHandler(
 
         if (account is null)
             {return Result.Failure(AccountErrors.NotFound(command.AccountId));}
+
+        // Not owner-filtered on purpose: any reference blocks the delete at the database.
+        bool hasDependents =
+            await context.Transactions.AnyAsync(t => t.AccountId == account.AccountId, cancellationToken)
+            || await context.BudgetItems.AnyAsync(b => b.AccountId == account.AccountId, cancellationToken);
+        if (hasDependents)
+            {return Result.Failure(AccountErrors.HasDependents(account.AccountId));}
+
         context.Accounts.Remove(account);
 
         await context.SaveChangesAsync(cancellationToken);

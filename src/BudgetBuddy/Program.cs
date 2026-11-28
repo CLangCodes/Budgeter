@@ -14,6 +14,11 @@ builder.Services
     .AddServer();
 
 var app = builder.Build();
+
+// First in the pipeline so GlobalExceptionHandler turns any unhandled exception
+// into a ProblemDetails 500 (it was registered, but never ran without this).
+app.UseExceptionHandler();
+
 app.MapEndpoints();
 app.ApplyMigrations();
 await app.SeedIdentityRolesAsync();

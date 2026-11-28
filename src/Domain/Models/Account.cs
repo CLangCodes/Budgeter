@@ -60,4 +60,8 @@ public static class AccountErrors
     public static Error NotFound(Guid accountId) => Error.NotFound(
         "Accounts.NotFound",
         $"The account with the Id = '{accountId}' was not found");
+
+    public static Error HasDependents(Guid accountId) => Error.Conflict(
+        "Accounts.HasDependents",
+        $"The account with the Id = '{accountId}' still has transactions or budget items. Delete or move them first.");
 }

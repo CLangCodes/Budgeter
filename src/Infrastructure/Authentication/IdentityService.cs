@@ -58,6 +58,11 @@ internal sealed class IdentityService(
             Email = email,
             EnableNotifications = enableNotifications
         };
+        // UserManager shares this scoped context, so both writes commit or neither does:
+        // a user can never exist without a role. If anything throws, disposing the
+        // uncommitted transaction rolls it back.
+        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
+
         var registrationResult = await userManager.CreateAsync(user, password);
         if (!registrationResult.Succeeded)
         {
@@ -67,13 +72,18 @@ internal sealed class IdentityService(
 
             return Result.Failure<Guid>(duplicate
                 ? UserErrors.EmailNotUnique
-                : UserErrors.RegistrationFailed);
+                : ToError(registrationResult));
         }
 
         var roleAssignResult = await userManager.AddToRoleAsync(user, RoleTypes.Member);
-        return roleAssignResult.Succeeded ?
-            user.Id :
-            Result.Failure<Guid>(UserErrors.RoleAssignmentFailed);
+        if (!roleAssignResult.Succeeded)
+        {
+            await transaction.RollbackAsync();
+            return Result.Failure<Guid>(UserErrors.RoleAssignmentFailed);
+        }
+
+        await transaction.CommitAsync();
+        return user.Id;
     }
 
     public async Task<Result<UserResponse>> GetUserByEmail(string email)
@@ -112,19 +122,23 @@ internal sealed class IdentityService(
         if (user is null)
             return Result.Failure<UserResponse>(UserErrors.NotFoundById);
 
-        if (user.PhoneNumber != phoneNumber)
-            await userManager.SetPhoneNumberAsync(user, phoneNumber);
+        user.EnableNotifications = enableNotifications;
 
-        if (user.EnableNotifications != enableNotifications)
-            user.EnableNotifications = enableNotifications;
+        // SetPhoneNumberAsync saves the whole user (including the flag above) and resets
+        // PhoneNumberConfirmed; otherwise a plain update is enough.
+        IdentityResult saved = user.PhoneNumber != phoneNumber
+            ? await userManager.SetPhoneNumberAsync(user, phoneNumber)
+            : await userManager.UpdateAsync(user);
 
-        await userManager.UpdateAsync(user);
+        if (!saved.Succeeded)
+            return Result.Failure<UserResponse>(ToError(saved));
 
         return new UserResponse()
         {
             Id = user.Id,
-            PhoneNumber = phoneNumber,
-            EnableNotifications = enableNotifications
+            Email = user.Email!,
+            PhoneNumber = user.PhoneNumber ?? string.Empty,
+            EnableNotifications = user.EnableNotifications
         };
     }
 
@@ -220,6 +234,24 @@ internal sealed class IdentityService(
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.RevokedOnUtc, now));
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Maps a failed <see cref="IdentityResult"/> to an error the client can act on:
+    /// a concurrent edit is a 409; anything else (weak password, invalid email, ...) is a
+    /// 400 listing each of Identity's reasons.
+    /// </summary>
+    private static Error ToError(IdentityResult result)
+    {
+        if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+        {
+            return Error.Conflict(
+                "Users.ConcurrencyFailure",
+                "The user was changed by another request. Reload and try again.");
+        }
+
+        return new ValidationError(
+            [.. result.Errors.Select(e => Error.Problem($"Users.{e.Code}", e.Description))]);
     }
 
     private IQueryable<ApplicationUser> UsersWithRoles() =>

@@ -78,4 +78,7 @@ public static class CategoryErrors
     public static Error NotUserDefined(Guid categoryId) => Error.Problem(
             "Categories.Problem",
             $"Unable to modify since Category: {categoryId} is not user defined.");
+    public static Error InUse(Guid categoryId) => Error.Conflict(
+        "Categories.InUse",
+        $"The category with the Id = '{categoryId}' is used by transactions or budget items. Recategorize them first.");
 }

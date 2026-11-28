@@ -25,6 +25,12 @@ internal sealed class DeleteCategoryCommandHandler(
         Result canDelete = category.CanDelete();
         if (canDelete.IsFailure)
             {return canDelete;}
+
+        bool inUse =
+            await context.Transactions.AnyAsync(t => t.CategoryId == category.CategoryId, cancellationToken)
+            || await context.BudgetItems.AnyAsync(b => b.CategoryId == category.CategoryId, cancellationToken);
+        if (inUse)
+            {return Result.Failure(CategoryErrors.InUse(category.CategoryId));}
         context.Categories.Remove(category);
         
         await context.SaveChangesAsync(cancellationToken);

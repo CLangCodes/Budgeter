@@ -15,7 +15,8 @@ internal sealed class RegisterUserCommandHandler(
     : ICommandHandler<RegisterUserCommand, Guid>
 {
     // The identity service already returns specific errors
-    // (EmailNotUnique, RegistrationFailed, RoleAssignmentFailed); pass them through.
+    // (EmailNotUnique, a ValidationError listing Identity's reasons, RoleAssignmentFailed);
+    // pass them through.
     public async Task<Result<Guid>> Handle(
         RegisterUserCommand command,
         CancellationToken cancellationToken) =>
