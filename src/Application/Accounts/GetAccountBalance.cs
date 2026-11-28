@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -11,26 +12,30 @@ public sealed record GetAccountBalanceResult(
     decimal Balance,
     DateTime RetrievedAt);
 
-internal sealed class GetAccountBalanceQueryHandler(IApplicationDbContext context, IDateTimeProvider dateTimeProvider)
+internal sealed class GetAccountBalanceQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext,
+    IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetAccountBalanceQuery, GetAccountBalanceResult>
 {
     public async Task<Result<GetAccountBalanceResult>> Handle(
         GetAccountBalanceQuery query, 
         CancellationToken cancellationToken)
     {
-        GetAccountBalanceResult? account = await context.Accounts
+        // Load the transactions so the domain's Account.Balance rule does the calculation.
+        // (Projecting a.Balance in SQL silently drops the Include, and SQLite cannot Sum decimals.)
+        Account? account = await context.Accounts
             .AsNoTracking()
-            .Where(a => a.AccountId == query.AccountId)
-            .Include(account => account.Transactions)
-            .Select(a => new GetAccountBalanceResult(
-                a.Balance,
-                dateTimeProvider.UtcNow
-            ))
-            .SingleOrDefaultAsync(cancellationToken);
+            .OwnedBy(userContext.UserId)
+            .Include(a => a.Transactions)
+            .SingleOrDefaultAsync(a => a.AccountId == query.AccountId, cancellationToken);
         if (account is null)
         {
             return Result.Failure<GetAccountBalanceResult>(AccountErrors.NotFound(query.AccountId));
         }
-        return account;
+        // As of today: future-dated (scheduled) transactions haven't happened yet. This is
+        // the same figure the spending forecast starts from.
+        DateTime now = dateTimeProvider.UtcNow;
+        return new GetAccountBalanceResult(account.BalanceAsOf(DateOnly.FromDateTime(now)), now);
     }
 }

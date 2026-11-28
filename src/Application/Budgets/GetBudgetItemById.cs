@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -20,12 +21,15 @@ public sealed record GetBudgetItemResult(
     DateOnly StartTrackingDate,
     DateOnly? EndDate);
 
-internal sealed class GetBudgetItemByIdQueryHandler(IApplicationDbContext context)
+internal sealed class GetBudgetItemByIdQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : IQueryHandler<GetBudgetItemByIdQuery, GetBudgetItemResult>
 {
     public async Task<Result<GetBudgetItemResult>> Handle(GetBudgetItemByIdQuery query, CancellationToken cancellationToken)
     {
         GetBudgetItemResult? budgetItem = await context.BudgetItems
+            .OwnedBy(userContext.UserId)
             .Where(e => e.BudgetItemId == query.BudgetItemId)
             .Include(b => b.Category)
             .Select(e => new GetBudgetItemResult(

@@ -2,7 +2,7 @@ using Domain.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Infrastructure.Data.Configuration;
+namespace Infrastructure.Configurations;
 
 internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
 {
@@ -10,12 +10,16 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     {
         builder.HasKey(a => a.AccountId);
 
+        // Rows created before ownership existed get Guid.Empty (no such user) from the
+        // migration and stay hidden until OwnershipBackfill assigns them.
+        builder.HasIndex(a => a.OwnerId);
+
         builder.Property(a => a.AccountType)
             .HasConversion<string>();
 
-        // SQLite stores decimal as TEXT; store as REAL so it can be sorted/aggregated.
-        builder.Property(a => a.StartingBalance)
-            .HasConversion<double>();
+        // StartingBalance uses the default decimal mapping (exact, stored as TEXT), like every
+        // other amount. It was REAL (binary floating point) until the StartingBalanceDecimal
+        // migration. Decimal aggregation happens in memory because SQLite cannot Sum TEXT.
 
         builder.HasMany(ac => ac.Transactions)
             .WithOne()

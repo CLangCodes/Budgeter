@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -18,24 +19,29 @@ public sealed record CreateBudgetItemCommand(
     decimal Amount) : ICommand<Guid>;
 
 internal sealed class CreateBudgetItemCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    IUserContext userContext
 ) : ICommandHandler<CreateBudgetItemCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateBudgetItemCommand command, CancellationToken cancellationToken)
     {
-        Result recurrence = BudgetItem.ValidateRecurrence(
-            command.RecurrenceInterval,
-            command.StartTrackingDate,
-            command.EndDate);
-        if (recurrence.IsFailure)
-            {return Result.Failure<Guid>(recurrence.Error);}
-
         bool categoryExists = await context.Categories
+            .VisibleTo(userContext.UserId)
             .AnyAsync(c => c.CategoryId == command.CategoryId, cancellationToken);
         if (!categoryExists)
             {return Result.Failure<Guid>(CategoryErrors.NotFound(command.CategoryId));}
 
-        BudgetItem budgetItem = BudgetItem.Create(
+        if (command.AccountId is { } accountId)
+        {
+            bool accountOwned = await context.Accounts
+                .OwnedBy(userContext.UserId)
+                .AnyAsync(a => a.AccountId == accountId, cancellationToken);
+            if (!accountOwned)
+                {return Result.Failure<Guid>(AccountErrors.NotFound(accountId));}
+        }
+
+        Result<BudgetItem> created = BudgetItem.Create(
+            userContext.UserId,
             command.CategoryId,
             command.AccountId,
             command.BudgetItemName,
@@ -46,7 +52,10 @@ internal sealed class CreateBudgetItemCommandHandler(
             command.EndDate,
             command.Amount
         );
+        if (created.IsFailure)
+            {return Result.Failure<Guid>(created.Error);}
 
+        BudgetItem budgetItem = created.Value;
         context.BudgetItems.Add(budgetItem);
         await context.SaveChangesAsync(cancellationToken);
         return budgetItem.BudgetItemId;

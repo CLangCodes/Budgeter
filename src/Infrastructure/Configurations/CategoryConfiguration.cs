@@ -2,7 +2,7 @@ using Domain.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Infrastructure.Data.Configuration;
+namespace Infrastructure.Configurations;
 
 internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 {
@@ -12,6 +12,9 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
     public void Configure(EntityTypeBuilder<Category> builder)
     {
         builder.HasKey(c => c.CategoryId);
+
+        // Null for system categories; set for user-defined ones (see OwnershipExtensions.VisibleTo).
+        builder.HasIndex(c => c.OwnerId);
 
         builder.HasData(
             SystemDefault(1, "INCOME", "INCOME_CHILD_SUPPORT", "Child support refers to court-ordered payments made by a parent to financially support their child’s living expenses"),
@@ -144,7 +147,8 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
         );
     }
 
-    private static Category SystemDefault(int sequence, string groupName, string name, string description) => new()
+    // Anonymous objects let EF seed through the entity's private setters.
+    private static object SystemDefault(int sequence, string groupName, string name, string description) => new
     {
         CategoryId = new Guid($"{SystemDefaultIdPrefix}{sequence:D12}"),
         IsUserDefined = false,

@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -14,22 +15,24 @@ public sealed record UpdateCategoryCommand(
 ) : ICommand;
 
 
-internal sealed class UpdateCategoryCommandHandler(IApplicationDbContext context
-    ) : ICommandHandler<UpdateCategoryCommand>
+internal sealed class UpdateCategoryCommandHandler(
+    IApplicationDbContext context,
+    IUserContext userContext) : ICommandHandler<UpdateCategoryCommand>
 {
     public async Task<Result> Handle(UpdateCategoryCommand command, CancellationToken cancellationToken)
     {
         var category = await context.Categories
+            .VisibleTo(userContext.UserId)
             .SingleOrDefaultAsync(g => g.CategoryId == command.CategoryId, cancellationToken);
 
         if (category is null)
             {return Result.Failure(CategoryErrors.NotFound(command.CategoryId));}
-        if (!category.IsUserDefined)
-            {return Result.Failure(CategoryErrors.NotUserDefined(command.CategoryId));}
-        category.Update(
+        Result update = category.Update(
             command.CategoryGroupName,
             command.CategoryName,
             command.Description);
+        if (update.IsFailure)
+            {return update;}
 
         await context.SaveChangesAsync(cancellationToken);
 

@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -19,30 +20,35 @@ public sealed record UpdateBudgetItemCommand(
     decimal Amount
 ) : ICommand;
 
-internal sealed class UpdateBudgetItemCommandHandler(IApplicationDbContext context
-    ) : ICommandHandler<UpdateBudgetItemCommand>
+internal sealed class UpdateBudgetItemCommandHandler(
+    IApplicationDbContext context,
+    IUserContext userContext) : ICommandHandler<UpdateBudgetItemCommand>
 {
     public async Task<Result> Handle(UpdateBudgetItemCommand command, CancellationToken cancellationToken)
     {
         var budgetItem = await context.BudgetItems
+            .OwnedBy(userContext.UserId)
             .SingleOrDefaultAsync(e => e.BudgetItemId == command.BudgetItemId, cancellationToken);
 
         if (budgetItem is null)
             {return Result.Failure(BudgetItemErrors.NotFound(command.BudgetItemId));}
 
-        Result recurrence = BudgetItem.ValidateRecurrence(
-            command.RecurrenceInterval,
-            command.StartTrackingDate,
-            command.EndDate);
-        if (recurrence.IsFailure)
-            {return recurrence;}
-
         bool categoryExists = await context.Categories
+            .VisibleTo(userContext.UserId)
             .AnyAsync(c => c.CategoryId == command.CategoryId, cancellationToken);
         if (!categoryExists)
             {return Result.Failure(CategoryErrors.NotFound(command.CategoryId));}
 
-        budgetItem.Update(
+        if (command.AccountId is { } accountId)
+        {
+            bool accountOwned = await context.Accounts
+                .OwnedBy(userContext.UserId)
+                .AnyAsync(a => a.AccountId == accountId, cancellationToken);
+            if (!accountOwned)
+                {return Result.Failure(AccountErrors.NotFound(accountId));}
+        }
+
+        Result update = budgetItem.Update(
             command.CategoryId,
             command.AccountId,
             command.BudgetItemName,
@@ -52,6 +58,8 @@ internal sealed class UpdateBudgetItemCommandHandler(IApplicationDbContext conte
             command.StartTrackingDate,
             command.EndDate,
             command.Amount);
+        if (update.IsFailure)
+            {return update;}
 
         await context.SaveChangesAsync(cancellationToken);
 

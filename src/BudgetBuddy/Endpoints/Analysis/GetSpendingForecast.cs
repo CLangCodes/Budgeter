@@ -1,5 +1,9 @@
+using Application.Abstractions.Authorization;
 using Application.Abstractions.Messaging;
 using Application.Analysis;
+using BudgetBuddy.Extensions;
+using BudgetBuddy.Http;
+using SharedKernel;
 
 namespace BudgetBuddy.Endpoints.Analysis;
 
@@ -7,28 +11,25 @@ internal sealed class GetSpendingForecastEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("/v1/analysis/{accountId}/spending-forecast", 
-        async (HttpContext httpContext,
+        app.MapGet("/v1/analysis/{accountId:Guid}/spending-forecast", async (
         Guid accountId,
         DateOnly? startDate,
         DateOnly? endDate,
+        IDateTimeProvider dateTimeProvider,
         IQueryHandler<GetSpendingForecastQuery, GetSpendingForecastResult> handler,
         CancellationToken cancellationToken) =>
         {
-            var end = endDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
-            var start = startDate ?? end.AddDays(-30);
-            try
-            {
-                var result = await handler.Handle(
-                    new GetSpendingForecastQuery(accountId, start, end), cancellationToken).ConfigureAwait(false);
-                return Results.Ok(result.Value);
-            } catch
-            {
-                return Results.Problem("There was a problem retrieving Spending Forecast data.");
-            }
+            // A forecast looks forward: by default, the next 30 days from today.
+            var start = startDate ?? dateTimeProvider.UtcNowDateOnly;
+            var end = endDate ?? start.AddDays(30);
+
+            Result<GetSpendingForecastResult> result = await handler.Handle(
+                new GetSpendingForecastQuery(accountId, start, end), cancellationToken).ConfigureAwait(false);
+            return result.Match(Results.Ok, CustomResults.Problem);
         })
-        .Accepts<GetSpendingForecastQuery>("application/json")
+        .HasPermission(Permissions.AnalysisRead)
         .WithTags(Tags.Analysis)
-        .Produces<GetSpendingForecastResult>();
+        .Produces<GetSpendingForecastResult>()
+        .ProducesProblem(StatusCodes.Status404NotFound);
     }
 }

@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -17,13 +18,16 @@ public sealed record AccountDetail(
 );
 public sealed record GetAccountsResult(List<AccountDetail> Accounts);
 
-internal sealed class GetAccountsQueryHandler(IApplicationDbContext context)
+internal sealed class GetAccountsQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : IQueryHandler<GetAccountsQuery, GetAccountsResult>
 {
     public async Task<Result<GetAccountsResult>> Handle(GetAccountsQuery query, CancellationToken cancellationToken)
     {
         var accounts = await context.Accounts
             .AsNoTracking()
+            .OwnedBy(userContext.UserId)
             .Select(a => new AccountDetail(
                 a.AccountId,
                 a.NickName,
