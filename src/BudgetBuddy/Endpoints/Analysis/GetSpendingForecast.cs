@@ -19,8 +19,9 @@ internal sealed class GetSpendingForecastEndpoint : IEndpoint
         IQueryHandler<GetSpendingForecastQuery, GetSpendingForecastResult> handler,
         CancellationToken cancellationToken) =>
         {
-            var end = endDate ?? dateTimeProvider.UtcNowDateOnly;
-            var start = startDate ?? end.AddDays(-30);
+            // A forecast looks forward: by default, the next 30 days from today.
+            var start = startDate ?? dateTimeProvider.UtcNowDateOnly;
+            var end = endDate ?? start.AddDays(30);
 
             Result<GetSpendingForecastResult> result = await handler.Handle(
                 new GetSpendingForecastQuery(accountId, start, end), cancellationToken).ConfigureAwait(false);

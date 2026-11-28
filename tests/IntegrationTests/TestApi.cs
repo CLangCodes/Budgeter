@@ -21,20 +21,25 @@ internal static class TestApi
     }
 
     public static Task<HttpResponseMessage> PostTransactionAsync(
-        this HttpClient client, Guid accountId, Guid? categoryId = null) =>
-        client.PostAsJsonAsync("/v1/transactions", TransactionBody(accountId, categoryId));
+        this HttpClient client, Guid accountId, Guid? categoryId = null,
+        object? type = null, decimal amount = 12.34m, DateOnly? date = null) =>
+        client.PostAsJsonAsync("/v1/transactions", TransactionBody(accountId, categoryId, type, amount, date));
 
     public static async Task<int> CreateTransactionAsync(
-        this HttpClient client, Guid accountId, Guid? categoryId = null) =>
-        await ReadSuccessAsync<int>(await client.PostTransactionAsync(accountId, categoryId));
+        this HttpClient client, Guid accountId, Guid? categoryId = null,
+        object? type = null, decimal amount = 12.34m, DateOnly? date = null) =>
+        await ReadSuccessAsync<int>(await client.PostTransactionAsync(accountId, categoryId, type, amount, date));
 
-    public static object TransactionBody(Guid accountId, Guid? categoryId = null) => new
+    /// <param name="type">"Expense" (default), "Income", or a raw number to probe validation.</param>
+    public static object TransactionBody(
+        Guid accountId, Guid? categoryId = null,
+        object? type = null, decimal amount = 12.34m, DateOnly? date = null) => new
     {
-        transactionType = "Expense",
+        transactionType = type ?? "Expense",
         accountId,
         description = "Groceries",
-        amount = 12.34m,
-        date = "2026-11-01",
+        amount,
+        date = (date ?? new DateOnly(2026, 11, 1)).ToString("yyyy-MM-dd"),
         categoryId
     };
 
@@ -54,6 +59,23 @@ internal static class TestApi
     public static Task<HttpResponseMessage> PostBudgetItemAsync(
         this HttpClient client, Guid categoryId, Guid? accountId) =>
         client.PostAsJsonAsync("/v1/budgets", BudgetItemBody(categoryId, accountId));
+
+    public static Task<HttpResponseMessage> PostBudgetItemAsync(
+        this HttpClient client, Guid categoryId, Guid? accountId,
+        string recurrenceUnit, int recurrenceInterval, DateOnly startTrackingDate, decimal amount,
+        string description = "Monthly rent") =>
+        client.PostAsJsonAsync("/v1/budgets", new
+        {
+            categoryId,
+            accountId,
+            budgetItemName = description,
+            description,
+            recurrenceUnit,
+            recurrenceInterval,
+            startTrackingDate = startTrackingDate.ToString("yyyy-MM-dd"),
+            endDate = (string?)null,
+            amount
+        });
 
     public static async Task<Guid> CreateBudgetItemAsync(this HttpClient client, Guid categoryId, Guid? accountId) =>
         await ReadSuccessAsync<Guid>(await client.PostBudgetItemAsync(categoryId, accountId));

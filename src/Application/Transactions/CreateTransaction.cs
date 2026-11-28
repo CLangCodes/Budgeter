@@ -37,7 +37,7 @@ internal sealed class CreateTransactionCommandHandler(
                 {return Result.Failure<int>(CategoryErrors.NotFound(categoryId));}
         }
 
-        Transaction transaction = Transaction.Create(
+        Result<Transaction> created = Transaction.Create(
             userContext.UserId,
             command.TransactionType,
             command.AccountId,
@@ -46,7 +46,10 @@ internal sealed class CreateTransactionCommandHandler(
             command.Date,
             command.CategoryId
         );
+        if (created.IsFailure)
+            {return Result.Failure<int>(created.Error);}
 
+        Transaction transaction = created.Value;
         context.Transactions.Add(transaction);
         await context.SaveChangesAsync(cancellationToken);
         return transaction.Id;

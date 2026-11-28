@@ -33,6 +33,9 @@ internal sealed class GetAccountBalanceQueryHandler(
         {
             return Result.Failure<GetAccountBalanceResult>(AccountErrors.NotFound(query.AccountId));
         }
-        return new GetAccountBalanceResult(account.Balance, dateTimeProvider.UtcNow);
+        // As of today: future-dated (scheduled) transactions haven't happened yet. This is
+        // the same figure the spending forecast starts from.
+        DateTime now = dateTimeProvider.UtcNow;
+        return new GetAccountBalanceResult(account.BalanceAsOf(DateOnly.FromDateTime(now)), now);
     }
 }

@@ -80,7 +80,7 @@ public sealed class OwnershipBackfillTests
         {
             BBDbContext context = scope.ServiceProvider.GetRequiredService<BBDbContext>();
             Transaction legacy = Transaction.Create(
-                Guid.Empty, TransactionType.Expense, ownedAccount, "Legacy", 5m, new DateOnly(2026, 1, 1), null);
+                Guid.Empty, TransactionType.Expense, ownedAccount, "Legacy", 5m, new DateOnly(2026, 1, 1), null).Value;
             context.Transactions.Add(legacy);
             await context.SaveChangesAsync();
             transactionId = legacy.Id;
@@ -109,7 +109,7 @@ public sealed class OwnershipBackfillTests
         await context.SaveChangesAsync();
 
         Transaction transaction = Transaction.Create(
-            Guid.Empty, TransactionType.Expense, account.AccountId, "Legacy", 5m, new DateOnly(2026, 1, 2), category.CategoryId);
+            Guid.Empty, TransactionType.Expense, account.AccountId, "Legacy", 5m, new DateOnly(2026, 1, 2), category.CategoryId).Value;
         BudgetItem budgetItem = BudgetItem.Create(
             Guid.Empty, category.CategoryId, account.AccountId, "Legacy", string.Empty,
             RecurrenceUnit.Month, 1, new DateOnly(2026, 1, 1), null, 10m).Value;

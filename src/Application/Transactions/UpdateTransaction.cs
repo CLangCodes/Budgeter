@@ -45,7 +45,7 @@ internal sealed class UpdateTransactionCommandHandler(
                 {return Result.Failure(CategoryErrors.NotFound(categoryId));}
         }
 
-        transaction.Update(
+        Result update = transaction.Update(
             command.TransactionType,
             command.AccountId,
             command.Description,
@@ -53,6 +53,8 @@ internal sealed class UpdateTransactionCommandHandler(
             command.Date,
             command.CategoryId
             );
+        if (update.IsFailure)
+            {return update;}
 
         await context.SaveChangesAsync(cancellationToken);
 

@@ -14,7 +14,12 @@ public class Account : Entity
     public decimal StartingBalance { get; private set; }
     public DateOnly CreatedAt { get; private set; }
     public DateOnly UpdatedAt { get; private set; }
-    public decimal Balance => StartingBalance - Transactions.Sum(t => t.Amount);
+    /// <summary>Starting balance plus every recorded transaction (Income adds, Expense subtracts).</summary>
+    public decimal Balance => StartingBalance + Transactions.Sum(t => t.SignedAmount);
+
+    /// <summary>Balance counting only transactions dated on or before <paramref name="date"/>.</summary>
+    public decimal BalanceAsOf(DateOnly date) =>
+        StartingBalance + Transactions.Where(t => t.Date <= date).Sum(t => t.SignedAmount);
     public List<BudgetItem> BudgetItems { get; private set; } = [];
 
     public static Account Create(

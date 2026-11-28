@@ -17,9 +17,9 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
         builder.Property(a => a.AccountType)
             .HasConversion<string>();
 
-        // SQLite stores decimal as TEXT; store as REAL so it can be sorted/aggregated.
-        builder.Property(a => a.StartingBalance)
-            .HasConversion<double>();
+        // StartingBalance uses the default decimal mapping (exact, stored as TEXT), like every
+        // other amount. It was REAL (binary floating point) until the StartingBalanceDecimal
+        // migration. Decimal aggregation happens in memory because SQLite cannot Sum TEXT.
 
         builder.HasMany(ac => ac.Transactions)
             .WithOne()

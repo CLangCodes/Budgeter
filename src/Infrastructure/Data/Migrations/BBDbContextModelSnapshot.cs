@@ -39,8 +39,8 @@ namespace Infrastructure.Data.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("TEXT");
 
-                    b.Property<double>("StartingBalance")
-                        .HasColumnType("REAL");
+                    b.Property<decimal>("StartingBalance")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("UpdatedAt")
                         .HasColumnType("TEXT");
