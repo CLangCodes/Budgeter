@@ -38,3 +38,6 @@ app.UseAuthorization();
 app.UseHttpsRedirection();
 
 app.Run();
+
+// Exposes the entry point to WebApplicationFactory<Program> in integration tests.
+public partial class Program;
