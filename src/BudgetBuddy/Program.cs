@@ -11,13 +11,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddInfrastructure(builder.Configuration)
     .AddApplication()
-    .AddServer();
+    .AddServer()
+    .AddReverseProxySupport(builder.Configuration);
 
 var app = builder.Build();
 
-// First in the pipeline so GlobalExceptionHandler turns any unhandled exception
-// into a ProblemDetails 500 (it was registered, but never ran without this).
+// Pipeline order matters:
+//   1. forwarded headers: restore the original scheme/client IP from the TLS-terminating proxy
+//   2. exception handler: turn any unhandled exception into a ProblemDetails 500
+//   3. HSTS + HTTPS redirection: before auth, so plain HTTP is redirected rather than given a 401
+//   4. authentication / authorization
+app.UseReverseProxyForwardedHeaders();
 app.UseExceptionHandler();
+app.UseHttpsEnforcement();
 
 app.MapEndpoints();
 app.ApplyMigrations();
@@ -41,8 +47,6 @@ if (app.Environment.IsDevelopment())
 }
 app.UseAuthentication();
 app.UseAuthorization();
-
-app.UseHttpsRedirection();
 
 app.Run();
 
