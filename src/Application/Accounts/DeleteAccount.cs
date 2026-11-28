@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -8,12 +9,16 @@ namespace Application.Accounts;
 
 public sealed record DeleteAccountCommand(Guid AccountId) : ICommand;
 
-internal sealed class DeleteAccountCommandHandler(IApplicationDbContext context)
+internal sealed class DeleteAccountCommandHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : ICommandHandler<DeleteAccountCommand>
 {
     public async Task<Result> Handle(DeleteAccountCommand command, CancellationToken cancellationToken)
     {
-        Account? account = await context.Accounts.SingleOrDefaultAsync(
+        Account? account = await context.Accounts
+            .OwnedBy(userContext.UserId)
+            .SingleOrDefaultAsync(
             a => a.AccountId == command.AccountId, cancellationToken);
 
         if (account is null)

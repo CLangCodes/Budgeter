@@ -13,7 +13,7 @@ internal sealed class LoginWithRefreshToken : IEndpoint
     public sealed record Response(TokenResponse TokenResponse);
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("users/refresh", async (
+        app.MapPost("/v1/users/refresh", async (
             [FromBody]
             Request request,
             ICommandHandler<LoginWithRefreshTokenCommand, TokenResponse> handler,

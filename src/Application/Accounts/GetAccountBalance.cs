@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -11,7 +12,10 @@ public sealed record GetAccountBalanceResult(
     decimal Balance,
     DateTime RetrievedAt);
 
-internal sealed class GetAccountBalanceQueryHandler(IApplicationDbContext context, IDateTimeProvider dateTimeProvider)
+internal sealed class GetAccountBalanceQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext,
+    IDateTimeProvider dateTimeProvider)
     : IQueryHandler<GetAccountBalanceQuery, GetAccountBalanceResult>
 {
     public async Task<Result<GetAccountBalanceResult>> Handle(
@@ -22,6 +26,7 @@ internal sealed class GetAccountBalanceQueryHandler(IApplicationDbContext contex
         // (Projecting a.Balance in SQL silently drops the Include, and SQLite cannot Sum decimals.)
         Account? account = await context.Accounts
             .AsNoTracking()
+            .OwnedBy(userContext.UserId)
             .Include(a => a.Transactions)
             .SingleOrDefaultAsync(a => a.AccountId == query.AccountId, cancellationToken);
         if (account is null)

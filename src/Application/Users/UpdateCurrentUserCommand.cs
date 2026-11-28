@@ -2,21 +2,22 @@ using Application.Abstractions.Authentication;
 using Application.Abstractions.Messaging;
 using SharedKernel;
 
-namespace Application.Users.Update;
+namespace Application.Users;
 
-public sealed record UpdateUserCommand(
-    string UserId, 
-    string PhoneNumber, 
+/// <summary>Updates the caller's own profile. There is deliberately no user id parameter.</summary>
+public sealed record UpdateCurrentUserCommand(
+    string PhoneNumber,
     bool EnableNotifications) : ICommand<UserResponse>;
 
-internal sealed class UpdateUserCommandHandler(
-    IIdentityService identityService) : ICommandHandler<UpdateUserCommand, UserResponse>
+internal sealed class UpdateCurrentUserCommandHandler(
+    IIdentityService identityService,
+    IUserContext userContext) : ICommandHandler<UpdateCurrentUserCommand, UserResponse>
 {
     public async Task<Result<UserResponse>> Handle(
-        UpdateUserCommand command, 
+        UpdateCurrentUserCommand command,
         CancellationToken cancellationToken) =>
         await identityService.UpdateUser(
-            command.UserId,
+            userContext.UserId.ToString(),
             command.PhoneNumber,
             command.EnableNotifications);
 }

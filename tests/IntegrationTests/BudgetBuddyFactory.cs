@@ -20,6 +20,18 @@ public sealed class BudgetBuddyFactory : WebApplicationFactory<Program>
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"budget-buddy-tests-{Guid.NewGuid():N}.db");
 
+    private readonly IReadOnlyDictionary<string, string> _extraSettings;
+
+    /// <summary>Used by <see cref="IClassFixture{TFixture}"/>, which requires a single public constructor.</summary>
+    public BudgetBuddyFactory() : this(new Dictionary<string, string>()) { }
+
+    private BudgetBuddyFactory(IReadOnlyDictionary<string, string> extraSettings) =>
+        _extraSettings = extraSettings;
+
+    /// <summary>For tests that need extra configuration; create, use and dispose per test.</summary>
+    public static BudgetBuddyFactory WithSettings(IReadOnlyDictionary<string, string> extraSettings) =>
+        new(extraSettings);
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // UseSetting values are visible to Program.cs while it builds services,
@@ -30,6 +42,11 @@ public sealed class BudgetBuddyFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Issuer", "budget-buddy-tests");
         builder.UseSetting("Jwt:Audience", "budget-buddy-tests");
         builder.UseSetting("Jwt:ExpirationInMinutes", "60");
+
+        foreach ((string key, string value) in _extraSettings)
+        {
+            builder.UseSetting(key, value);
+        }
     }
 
     /// <summary>Registers a new user, logs in, and returns a client carrying the access token.</summary>
@@ -41,12 +58,12 @@ public sealed class BudgetBuddyFactory : WebApplicationFactory<Program>
         HttpClient client = CreateClient();
 
         HttpResponseMessage register = await client.PostAsJsonAsync(
-            "users/register",
+            "/v1/users/register",
             new { email, password, enableNotifications = false });
         await EnsureSuccessAsync(register, "register");
 
         HttpResponseMessage login = await client.PostAsJsonAsync(
-            "users/login",
+            "/v1/users/login",
             new { email, password });
         await EnsureSuccessAsync(login, "login");
 

@@ -171,6 +171,16 @@ internal sealed class IdentityService(
         return new TokenResponse(accessToken, refreshToken.Token);
     }
 
+    public async Task<Result> RevokeRefreshToken(Guid userId, string refreshToken)
+    {
+        // Scoped to the caller: a token belonging to someone else is never touched.
+        await context.RefreshTokens
+            .Where(r => r.UserId == userId && r.Token == refreshToken)
+            .ExecuteDeleteAsync();
+
+        return Result.Success();
+    }
+
     public async Task<Result> RevokeRefreshTokens(Guid userId)
     {
         await context.RefreshTokens

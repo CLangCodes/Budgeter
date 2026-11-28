@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Domain.Models;
 using SharedKernel;
 using Application.Abstractions.Messaging;
@@ -16,11 +17,15 @@ public sealed record GetTransactionsQuery(
     DateOnly? EndDate = null) : IQuery<GetTransactionsResult>;
 public sealed record GetTransactionsResult(List<TransactionDetail> TransactionDetails);
 
-internal sealed class GetTransactionsQueryHandler(IApplicationDbContext context) : IQueryHandler<GetTransactionsQuery, GetTransactionsResult>
+internal sealed class GetTransactionsQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext) : IQueryHandler<GetTransactionsQuery, GetTransactionsResult>
 {
     public async Task<Result<GetTransactionsResult>> Handle(GetTransactionsQuery query, CancellationToken cancellationToken)
     {
-        var transactions = context.Transactions.AsNoTracking();
+        var transactions = context.Transactions
+            .AsNoTracking()
+            .OwnedBy(userContext.UserId);
 
         if (query.AccountId is { } accountId)
             transactions = transactions.Where(t => t.AccountId == accountId);

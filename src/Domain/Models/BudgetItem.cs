@@ -7,6 +7,7 @@ public enum RecurrenceUnit { Day, Week, Month, Year }
 public class BudgetItem : Entity
 {
     public Guid BudgetItemId { get; private set; }
+    public Guid OwnerId { get; private set; }
     public Guid CategoryId { get; private set; }
     public Category? Category { get; private set; }
     public Guid? AccountId { get; private set; }
@@ -20,6 +21,7 @@ public class BudgetItem : Entity
     public decimal Amount { get; private set; }                  // Debit value; positive is a withdrawal, negative is a deposit (e.g. refund)
 
     public static Result<BudgetItem> Create(
+        Guid ownerId,
         Guid categoryId,
         Guid? accountId,
         string budgetItemName,
@@ -39,6 +41,7 @@ public class BudgetItem : Entity
         return new BudgetItem
         {
             BudgetItemId = Guid.NewGuid(),
+            OwnerId = ownerId,
             CategoryId = categoryId,
             AccountId = accountId,
             BudgetItemName = budgetItemName,

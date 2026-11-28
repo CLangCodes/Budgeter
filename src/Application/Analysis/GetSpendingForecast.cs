@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -20,7 +21,9 @@ public sealed record GetSpendingForecastResult(
     List<SpendingForecastResult> Forecasts);
 
 internal sealed class GetSpendingForecastQueryHandler(
-    IApplicationDbContext context, IDateTimeProvider dateTimeProvider) : IQueryHandler<
+    IApplicationDbContext context,
+    IUserContext userContext,
+    IDateTimeProvider dateTimeProvider) : IQueryHandler<
         GetSpendingForecastQuery, 
         GetSpendingForecastResult>
 {
@@ -33,6 +36,7 @@ internal sealed class GetSpendingForecastQueryHandler(
         // (Projecting a.Balance in SQL silently drops the Include, and SQLite cannot Sum decimals.)
         Account? account = await context.Accounts
             .AsNoTracking()
+            .OwnedBy(userContext.UserId)
             .Include(a => a.Transactions)
             .SingleOrDefaultAsync(a => a.AccountId == query.AccountId, cancellationToken);
 
@@ -43,7 +47,8 @@ internal sealed class GetSpendingForecastQueryHandler(
 
         var budgetItems = await context.BudgetItems
             .AsNoTracking()
-            .Where( b => b.AccountId == query.AccountId)
+            .OwnedBy(userContext.UserId)
+            .Where(b => b.AccountId == query.AccountId)
             .Include(b => b.Category)
             .ToListAsync(cancellationToken);
 

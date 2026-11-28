@@ -10,6 +10,10 @@ public class Category : Entity
     public Guid CategoryId { get; private set; }
     public bool IsUserDefined { get; private set; }
     /// <summary>
+    /// The user who created a user-defined category; null for system PFCv2 categories.
+    /// </summary>
+    public Guid? OwnerId { get; private set; }
+    /// <summary>
     /// Mapped from the PFCv2 Primary designation
     /// </summary>
     public string CategoryGroupName { get; private set; } = string.Empty;
@@ -23,6 +27,7 @@ public class Category : Entity
     public string Description { get; private set; } = string.Empty;
 
     public static Category Create(
+        Guid ownerId,
         string categoryGroupName,
         string categoryName,
         string description)
@@ -30,6 +35,7 @@ public class Category : Entity
         return new Category
         {
             IsUserDefined = true,
+            OwnerId = ownerId,
             CategoryGroupName = categoryGroupName,
             CategoryName = categoryName,
             Description = description

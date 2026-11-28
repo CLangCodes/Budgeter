@@ -36,6 +36,9 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("StartingBalance")
                         .HasColumnType("REAL");
 
@@ -43,6 +46,8 @@ namespace Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("AccountId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("Accounts", "public");
                 });
@@ -73,6 +78,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("RecurrenceInterval")
                         .HasColumnType("INTEGER");
 
@@ -88,6 +96,8 @@ namespace Infrastructure.Data.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("BudgetItems", "public");
                 });
@@ -113,7 +123,12 @@ namespace Infrastructure.Data.Migrations
                     b.Property<bool>("IsUserDefined")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("CategoryId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("Categories", "public");
 
@@ -1158,6 +1173,9 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("TransactionType")
                         .HasColumnType("INTEGER")
                         .HasColumnName("TransactionTypeId");
@@ -1167,6 +1185,8 @@ namespace Infrastructure.Data.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("OwnerId");
 
                     b.ToTable("Transactions", "public");
                 });

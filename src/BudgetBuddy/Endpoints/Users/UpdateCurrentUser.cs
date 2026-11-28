@@ -4,27 +4,25 @@ using Application.Users;
 using SharedKernel;
 using BudgetBuddy.Extensions;
 using BudgetBuddy.Http;
-using Application.Users.Update;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BudgetBuddy.Endpoints.Users;
 
-internal sealed class UpdateUser : IEndpoint
+internal sealed class UpdateCurrentUser : IEndpoint
 {
-    internal sealed record Request(string UserId, string PhoneNumber, bool EnableNotification);
+    internal sealed record Request(string PhoneNumber, bool EnableNotification);
+
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPut("users/{userId:guid}", async (
-            string userId,
+        app.MapPut("/v1/users/me", async (
             [FromBody]
             Request request,
-            ICommandHandler<UpdateUserCommand, UserResponse> handler,
+            ICommandHandler<UpdateCurrentUserCommand, UserResponse> handler,
             CancellationToken cancellationToken) =>
         {
             Result<UserResponse> result = await handler.Handle(
-                new UpdateUserCommand(
-                    userId,
-                    request.PhoneNumber, 
+                new UpdateCurrentUserCommand(
+                    request.PhoneNumber,
                     request.EnableNotification
                 ), cancellationToken);
 

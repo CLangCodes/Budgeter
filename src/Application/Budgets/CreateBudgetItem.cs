@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -18,17 +19,29 @@ public sealed record CreateBudgetItemCommand(
     decimal Amount) : ICommand<Guid>;
 
 internal sealed class CreateBudgetItemCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    IUserContext userContext
 ) : ICommandHandler<CreateBudgetItemCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateBudgetItemCommand command, CancellationToken cancellationToken)
     {
         bool categoryExists = await context.Categories
+            .VisibleTo(userContext.UserId)
             .AnyAsync(c => c.CategoryId == command.CategoryId, cancellationToken);
         if (!categoryExists)
             {return Result.Failure<Guid>(CategoryErrors.NotFound(command.CategoryId));}
 
+        if (command.AccountId is { } accountId)
+        {
+            bool accountOwned = await context.Accounts
+                .OwnedBy(userContext.UserId)
+                .AnyAsync(a => a.AccountId == accountId, cancellationToken);
+            if (!accountOwned)
+                {return Result.Failure<Guid>(AccountErrors.NotFound(accountId));}
+        }
+
         Result<BudgetItem> created = BudgetItem.Create(
+            userContext.UserId,
             command.CategoryId,
             command.AccountId,
             command.BudgetItemName,

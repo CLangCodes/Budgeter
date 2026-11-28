@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -11,12 +12,14 @@ public sealed record CreateCategoryCommand(
     string Description) : ICommand<Guid>;
 
 internal sealed class CreateCategoryCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    IUserContext userContext
 ) : ICommandHandler<CreateCategoryCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateCategoryCommand command, CancellationToken cancellationToken)
     {
         Category category = Category.Create(
+            userContext.UserId,
             command.CategoryGroupName,
             command.CategoryName,
             command.Description ?? string.Empty

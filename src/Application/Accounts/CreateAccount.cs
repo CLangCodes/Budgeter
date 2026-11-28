@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -12,12 +13,14 @@ public sealed record CreateAccountCommand(
 
 internal sealed class CreateAccountCommandHandler(
     IApplicationDbContext context,
+    IUserContext userContext,
     IDateTimeProvider dateTimeProvider
 ) : ICommandHandler<CreateAccountCommand, Guid>
 {
     public async Task<Result<Guid>> Handle(CreateAccountCommand command, CancellationToken cancellationToken)
     {
         Account account = Account.Create(
+            userContext.UserId,
             command.NickName ?? string.Empty,
             command.AccountType,
             command.StartingBalance,

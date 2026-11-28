@@ -10,6 +10,10 @@ internal sealed class BudgetItemConfiguration : IEntityTypeConfiguration<BudgetI
     {
         builder.HasKey(e => e.BudgetItemId);
 
+        // Rows created before ownership existed get Guid.Empty (no such user) from the
+        // migration and stay hidden until OwnershipBackfill assigns them.
+        builder.HasIndex(e => e.OwnerId);
+
         builder.Property(e => e.RecurrenceUnit)
             .HasConversion<string>();
 

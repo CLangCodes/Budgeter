@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -15,12 +16,15 @@ public sealed record GetAccountResult(
     DateOnly CreatedAt,
     DateOnly UpdatedAt);
 
-internal sealed class GetAccountByIdQueryHandler(IApplicationDbContext context)
+internal sealed class GetAccountByIdQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : IQueryHandler<GetAccountByIdQuery, GetAccountResult>
 {
     public async Task<Result<GetAccountResult>> Handle(GetAccountByIdQuery query, CancellationToken cancellationToken)
     {
         GetAccountResult? account = await context.Accounts
+            .OwnedBy(userContext.UserId)
             .Where(a => a.AccountId == query.AccountId)
             .Select(a => new GetAccountResult(
                 a.AccountId,

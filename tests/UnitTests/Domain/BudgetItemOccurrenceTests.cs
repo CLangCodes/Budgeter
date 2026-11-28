@@ -14,6 +14,7 @@ public sealed class BudgetItemOccurrenceTests
         DateOnly start,
         DateOnly? end = null) =>
         BudgetItem.Create(
+            ownerId: Guid.NewGuid(),
             categoryId: Guid.NewGuid(),
             accountId: Guid.NewGuid(),
             budgetItemName: "Test",
@@ -72,7 +73,7 @@ public sealed class BudgetItemOccurrenceTests
     public void Create_rejects_non_positive_interval(int interval)
     {
         var result = BudgetItem.Create(
-            Guid.NewGuid(), null, "Test", string.Empty,
+            Guid.NewGuid(), Guid.NewGuid(), null, "Test", string.Empty,
             RecurrenceUnit.Month, interval, new DateOnly(2026, 1, 1), null, 10m);
 
         Assert.True(result.IsFailure);

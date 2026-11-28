@@ -7,6 +7,7 @@ public enum AccountType { Cash, Checking, Savings }
 public class Account : Entity
 {
     public Guid AccountId { get; private set; }
+    public Guid OwnerId { get; private set; }
     public List<Transaction> Transactions { get; private set; } = [];
     public string NickName { get; private set; } = string.Empty;
     public AccountType AccountType { get; private set; }
@@ -17,6 +18,7 @@ public class Account : Entity
     public List<BudgetItem> BudgetItems { get; private set; } = [];
 
     public static Account Create(
+        Guid ownerId,
         string nickName,
         AccountType accountType,
         decimal startingBalance,
@@ -25,6 +27,7 @@ public class Account : Entity
         return new Account
         {
             AccountId = Guid.NewGuid(),
+            OwnerId = ownerId,
             NickName = nickName,
             AccountType = accountType,
             StartingBalance = startingBalance,

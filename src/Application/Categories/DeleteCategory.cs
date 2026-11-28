@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -7,12 +8,16 @@ using SharedKernel;
 namespace Application.Categories;
 
 public sealed record DeleteCategoryCommand(Guid CategoryId) : ICommand;
-internal sealed class DeleteCategoryCommandHandler(IApplicationDbContext context)
+internal sealed class DeleteCategoryCommandHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : ICommandHandler<DeleteCategoryCommand>
 {
     public async Task<Result> Handle(DeleteCategoryCommand command, CancellationToken cancellationToken)
     {
-        Category? category = await context.Categories.SingleOrDefaultAsync(
+        Category? category = await context.Categories
+            .VisibleTo(userContext.UserId)
+            .SingleOrDefaultAsync(
             g => g.CategoryId == command.CategoryId, cancellationToken);
 
         if (category is null)

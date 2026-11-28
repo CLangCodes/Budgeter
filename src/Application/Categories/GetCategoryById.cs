@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -14,12 +15,15 @@ public sealed record GetCategoryResult(
     string CategoryName,
     string Description);
 
-internal sealed class GetCategoryByIdQueryHandler(IApplicationDbContext context)
+internal sealed class GetCategoryByIdQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : IQueryHandler<GetCategoryByIdQuery, GetCategoryResult>
 {
     public async Task<Result<GetCategoryResult>> Handle(GetCategoryByIdQuery query, CancellationToken cancellationToken)
     {
         GetCategoryResult? category = await context.Categories
+            .VisibleTo(userContext.UserId)
             .Where(Category => Category.CategoryId == query.CategoryId)
             .Select(Category => new GetCategoryResult(
                 Category.CategoryId,

@@ -1,26 +1,33 @@
-using System.Security.Claims;
 using Application.Abstractions.Authentication;
-using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
-using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Application.Users;
-public sealed record RevokeRefreshTokenCommand(Guid UserId) : ICommand<bool>;
-internal sealed class RevokeRefreshTokenCommandHandler(
+
+/// <summary>
+/// Ends the session that owns <paramref name="RefreshToken"/>. Only the caller's own tokens
+/// are affected; an unknown or foreign token is a silent no-op so the endpoint can't be
+/// used to probe for valid tokens.
+/// </summary>
+public sealed record LogoutCommand(string RefreshToken) : ICommand;
+
+/// <summary>Ends every session belonging to the caller.</summary>
+public sealed record LogoutAllCommand : ICommand;
+
+internal sealed class LogoutCommandHandler(
     IIdentityService identityService,
     IUserContext userContext)
-    : ICommandHandler<RevokeRefreshTokenCommand, bool>
+    : ICommandHandler<LogoutCommand>
 {
-    public async Task<Result<bool>> Handle(RevokeRefreshTokenCommand command, CancellationToken cancellationToken)
-    {
-        if (command.UserId != userContext.UserId)
-            throw new ApplicationException("You can't do this");
+    public Task<Result> Handle(LogoutCommand command, CancellationToken cancellationToken) =>
+        identityService.RevokeRefreshToken(userContext.UserId, command.RefreshToken);
+}
 
-        var result = await identityService.RevokeRefreshTokens(command.UserId);
-
-        return result.IsSuccess
-            ? true 
-            : Result.Failure<bool>(result.Error);
-    }
+internal sealed class LogoutAllCommandHandler(
+    IIdentityService identityService,
+    IUserContext userContext)
+    : ICommandHandler<LogoutAllCommand>
+{
+    public Task<Result> Handle(LogoutAllCommand command, CancellationToken cancellationToken) =>
+        identityService.RevokeRefreshTokens(userContext.UserId);
 }

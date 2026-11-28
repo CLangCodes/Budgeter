@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -16,16 +17,34 @@ public sealed record UpdateTransactionCommand(
     Guid? CategoryId
 ) : ICommand;
 
-internal sealed class UpdateTransactionCommandHandler(IApplicationDbContext context
-    ) : ICommandHandler<UpdateTransactionCommand>
+internal sealed class UpdateTransactionCommandHandler(
+    IApplicationDbContext context,
+    IUserContext userContext) : ICommandHandler<UpdateTransactionCommand>
 {
     public async Task<Result> Handle(UpdateTransactionCommand command, CancellationToken cancellationToken)
     {
         var transaction = await context.Transactions
+            .OwnedBy(userContext.UserId)
             .SingleOrDefaultAsync(g => g.Id == command.TransactionId, cancellationToken);
 
         if (transaction is null)
             {return Result.Failure(TransactionErrors.NotFound(command.TransactionId));}
+
+        bool accountOwned = await context.Accounts
+            .OwnedBy(userContext.UserId)
+            .AnyAsync(a => a.AccountId == command.AccountId, cancellationToken);
+        if (!accountOwned)
+            {return Result.Failure(AccountErrors.NotFound(command.AccountId));}
+
+        if (command.CategoryId is { } categoryId)
+        {
+            bool categoryVisible = await context.Categories
+                .VisibleTo(userContext.UserId)
+                .AnyAsync(c => c.CategoryId == categoryId, cancellationToken);
+            if (!categoryVisible)
+                {return Result.Failure(CategoryErrors.NotFound(categoryId));}
+        }
+
         transaction.Update(
             command.TransactionType,
             command.AccountId,

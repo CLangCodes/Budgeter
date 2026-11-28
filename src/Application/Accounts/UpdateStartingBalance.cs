@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -13,6 +14,7 @@ public sealed record UpdateStartingBalanceCommand(
 
 internal sealed class UpdateAccountBalanceCommandHandler(
     IApplicationDbContext context,
+    IUserContext userContext,
     IDateTimeProvider dateTimeProvider
 ) : ICommandHandler<UpdateStartingBalanceCommand>
 {
@@ -21,6 +23,7 @@ internal sealed class UpdateAccountBalanceCommandHandler(
         CancellationToken cancellationToken)
     {
         Account? account = await context.Accounts
+            .OwnedBy(userContext.UserId)
             .SingleOrDefaultAsync(
                 a => a.AccountId == command.AccountId, 
                 cancellationToken);

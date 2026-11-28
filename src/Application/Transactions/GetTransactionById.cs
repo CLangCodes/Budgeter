@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -18,13 +19,16 @@ public sealed record GetTransactionResult(
     string CategoryName,
     string CategoryDescription);
 
-internal sealed class GetTransactionByIdQueryHandler(IApplicationDbContext context)
+internal sealed class GetTransactionByIdQueryHandler(
+    IApplicationDbContext context,
+    IUserContext userContext)
     : IQueryHandler<GetTransactionByIdQuery, GetTransactionResult>
 {
     public async Task<Result<GetTransactionResult>> Handle(GetTransactionByIdQuery query, CancellationToken cancellationToken)
     {
         GetTransactionResult? transaction = await context.Transactions
             .AsNoTracking()
+            .OwnedBy(userContext.UserId)
             .Where(transaction => transaction.Id == query.TransactionId)
             .Include(transaction => transaction.Category)
             .Select(transaction => new GetTransactionResult(

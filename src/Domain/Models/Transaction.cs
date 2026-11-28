@@ -10,6 +10,7 @@ public enum TransactionType { Income = 0, Expense = 1 }
 public class Transaction : Entity
 {
     public int Id { get; private set; }
+    public Guid OwnerId { get; private set; }
     public Guid? AccountId { get; private set; }
     public TransactionType TransactionType { get; private set; }
     public string Description { get; private set; } = string.Empty;
@@ -19,6 +20,7 @@ public class Transaction : Entity
     public Category? Category { get; private set; }
 
     public static Transaction Create(
+        Guid ownerId,
         TransactionType transactionType,
         Guid accountId,
         string description,
@@ -28,6 +30,7 @@ public class Transaction : Entity
     {
         return new Transaction
         {
+            OwnerId = ownerId,
             TransactionType = transactionType,
             AccountId = accountId,
             Description = description,

@@ -13,6 +13,9 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
     {
         builder.HasKey(c => c.CategoryId);
 
+        // Null for system categories; set for user-defined ones (see OwnershipExtensions.VisibleTo).
+        builder.HasIndex(c => c.OwnerId);
+
         builder.HasData(
             SystemDefault(1, "INCOME", "INCOME_CHILD_SUPPORT", "Child support refers to court-ordered payments made by a parent to financially support their child’s living expenses"),
             SystemDefault(2, "INCOME", "INCOME_CONTRACTOR", "Income from freelance or independent contract work."),

@@ -28,5 +28,6 @@ public interface IIdentityService
         string PhoneNumber, 
         bool EnableNotifications
     );
+    public Task<Result> RevokeRefreshToken(Guid userId, string refreshToken);
     public Task<Result> RevokeRefreshTokens(Guid userId);
 }

@@ -10,6 +10,10 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     {
         builder.HasKey(a => a.AccountId);
 
+        // Rows created before ownership existed get Guid.Empty (no such user) from the
+        // migration and stay hidden until OwnershipBackfill assigns them.
+        builder.HasIndex(a => a.OwnerId);
+
         builder.Property(a => a.AccountType)
             .HasConversion<string>();
 

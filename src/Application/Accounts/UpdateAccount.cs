@@ -1,3 +1,4 @@
+using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
 using Domain.Models;
@@ -15,12 +16,14 @@ public sealed record UpdateAccountCommand(
 
 internal sealed class UpdateAccountCommandHandler(
     IApplicationDbContext context,
+    IUserContext userContext,
     IDateTimeProvider dateTimeProvider
 ) : ICommandHandler<UpdateAccountCommand>
 {
     public async Task<Result> Handle(UpdateAccountCommand command, CancellationToken cancellationToken)
     {
         Account? account = await context.Accounts
+            .OwnedBy(userContext.UserId)
             .SingleOrDefaultAsync(a => a.AccountId == command.AccountId, cancellationToken);
 
         if (account is null)
