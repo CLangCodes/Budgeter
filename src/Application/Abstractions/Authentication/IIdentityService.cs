@@ -1,4 +1,5 @@
 using Application.Users;
+using Application.Users.Roles;
 using SharedKernel;
 
 namespace Application.Abstractions.Authentication;
@@ -30,4 +31,5 @@ public interface IIdentityService
     );
     public Task<Result> RevokeRefreshToken(Guid userId, string refreshToken);
     public Task<Result> RevokeRefreshTokens(Guid userId);
+    public Task<Result<List<RoleResponse>>> GetAllRoles();
 }

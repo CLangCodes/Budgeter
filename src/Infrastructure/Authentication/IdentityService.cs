@@ -1,5 +1,6 @@
 using Application.Abstractions.Authentication;
 using Application.Users;
+using Application.Users.Roles;
 using Domain.Users;
 using Infrastructure.Data;
 using Infrastructure.Identity;
@@ -14,6 +15,7 @@ internal sealed class IdentityService(
     BBDbContext context,
     IDateTimeProvider dateTimeProvider,
     UserManager<ApplicationUser> userManager,
+    RoleManager<ApplicationRole> roleManager,
     SignInManager<ApplicationUser> signInManager,
     TokenProvider tokenProvider,
     IOptions<JwtOptions> jwtOptions) : IIdentityService
@@ -279,4 +281,13 @@ internal sealed class IdentityService(
         context.RefreshTokens
             .Where(r => r.FamilyId == familyId && r.RevokedOnUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.RevokedOnUtc, now));
+
+    public async Task<Result<List<RoleResponse>>> GetAllRoles()
+    {
+        var roles = await roleManager.Roles
+            .Select(r => new { r.Id, r.Name })
+            .ToListAsync();
+        return roles.Select(r => new RoleResponse { RoleId = r.Id, RoleName = r.Name }).ToList()
+            ?? new List<RoleResponse>();
+    }
 }

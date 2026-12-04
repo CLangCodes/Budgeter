@@ -15,6 +15,7 @@ public static class IdentitySeedExtensions
         Permissions.UsersRead,
         Permissions.UsersUpdate,
         Permissions.AccountsRead,
+        Permissions.RolesRead,
         Permissions.AccountsWrite,
         Permissions.TransactionsRead,
         Permissions.TransactionsWrite,
@@ -28,7 +29,10 @@ public static class IdentitySeedExtensions
     private static readonly Dictionary<string, string[]> RolePermissions = new()
     {
         [RoleTypes.Member] = MemberPermissions,
-        [RoleTypes.Admin] = [.. MemberPermissions, Permissions.UsersDelete],
+        [RoleTypes.Admin] = [.. MemberPermissions, 
+            Permissions.UsersDelete,
+            Permissions.RolesDelete,
+            Permissions.RolesUpdate],
     };
 
     /// <summary>
