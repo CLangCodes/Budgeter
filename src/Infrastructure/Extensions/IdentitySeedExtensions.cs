@@ -31,6 +31,7 @@ public static class IdentitySeedExtensions
         [RoleTypes.Member] = MemberPermissions,
         [RoleTypes.Admin] = [.. MemberPermissions, 
             Permissions.UsersDelete,
+            Permissions.RolesCreate,
             Permissions.RolesDelete,
             Permissions.RolesUpdate],
     };
