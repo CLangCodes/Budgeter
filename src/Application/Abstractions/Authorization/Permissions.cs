@@ -10,6 +10,7 @@ public static class Permissions
     public const string UsersUpdate = "user:update";
     public const string UsersDelete = "user:delete";
 
+    public const string RolesCreate = "role:create";
     public const string RolesRead = "role:read";
     public const string RolesUpdate = "role:update";
     public const string RolesDelete = "role:delete";

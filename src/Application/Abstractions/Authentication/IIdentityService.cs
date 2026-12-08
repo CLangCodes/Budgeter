@@ -32,4 +32,8 @@ public interface IIdentityService
     public Task<Result> RevokeRefreshToken(Guid userId, string refreshToken);
     public Task<Result> RevokeRefreshTokens(Guid userId);
     public Task<Result<List<RoleResponse>>> GetAllRoles();
+    public Task<Result<RoleResponse>> GetRoleById(Guid roleId);
+    public Task<Result<Guid>> CreateRole(string name, string description);
+    public Task<Result> UpdateRole(Guid roleId, string name, string description);
+    public Task<Result> DeleteRole(Guid roleId);
 }

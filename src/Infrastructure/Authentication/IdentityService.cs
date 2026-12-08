@@ -290,4 +290,70 @@ internal sealed class IdentityService(
         return roles.Select(r => new RoleResponse { RoleId = r.Id, RoleName = r.Name }).ToList()
             ?? new List<RoleResponse>();
     }
+    public async Task<Result<RoleResponse>> GetRoleById(Guid roleId)
+    {
+        var role = await roleManager.Roles
+            .Where(r => r.Id == roleId)
+            .Select(r => new { 
+                r.Id, 
+                r.Name })
+            .SingleOrDefaultAsync();
+        if (role is null)
+            return Result.Failure<RoleResponse>(RoleErrors.NotFound(roleId));
+
+        return new RoleResponse { 
+            RoleId = role.Id, 
+            RoleName = role.Name ?? string.Empty };
+    }
+
+    public Task<Result<Guid>> CreateRole(string name, string description)
+    {
+        var role = new ApplicationRole
+        {
+            Name = name
+        };
+        var result = roleManager.CreateAsync(role).Result;
+        if (!result.Succeeded)
+        {
+            return Task.FromResult(Result.Failure<Guid>(RoleErrors.RoleNotCreated(name)));
+        }
+        return Task.FromResult(Result.Success(role.Id));
+    }
+
+    public Task<Result> UpdateRole(Guid roleId, string name, string description)
+    {
+        var role = roleManager.Roles.FirstOrDefault(r => r.Id == roleId);
+        if (role is null)
+        {
+            return Task.FromResult(Result.Failure(RoleErrors.NotFound(roleId)));
+        }
+
+        role.Name = name;
+        // role.Description = description; // Uncomment if description is to be updated
+
+        var result = roleManager.UpdateAsync(role).Result;
+        if (!result.Succeeded)
+        {
+            return Task.FromResult(Result.Failure(RoleErrors.RoleNotUpdated(name)));
+        }
+
+        return Task.FromResult(Result.Success());
+    }
+
+    public Task<Result> DeleteRole(Guid roleId)
+    {
+        var role = roleManager.Roles.FirstOrDefault(r => r.Id == roleId);
+        if (role is null)
+        {
+            return Task.FromResult(Result.Failure(RoleErrors.NotFound(roleId)));
+        }
+
+        var result = roleManager.DeleteAsync(role).Result;
+        if (!result.Succeeded)
+        {
+            return Task.FromResult(Result.Failure(RoleErrors.RoleNotDeleted(roleId)));
+        }
+
+        return Task.FromResult(Result.Success());
+    }
 }
