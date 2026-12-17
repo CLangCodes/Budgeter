@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Application.Transactions;
-
 public sealed record CreateTransactionCommand(
+    List<CreateTransactionDetail> Requests) : ICommand<List<int>>;
+
+public sealed record CreateTransactionDetail(
     TransactionType TransactionType,
     Guid AccountId,
     string Description,
@@ -18,40 +20,49 @@ public sealed record CreateTransactionCommand(
 internal sealed class CreateTransactionCommandHandler(
     IApplicationDbContext context,
     IUserContext userContext
-) : ICommandHandler<CreateTransactionCommand, int>
+) : ICommandHandler<CreateTransactionCommand, List<int>>
 {
-    public async Task<Result<int>> Handle(CreateTransactionCommand command, CancellationToken cancellationToken)
+    public async Task<Result<List<int>>> Handle(CreateTransactionCommand command, CancellationToken cancellationToken)
     {
-        bool accountOwned = await context.Accounts
-            .OwnedBy(userContext.UserId)
-            .AnyAsync(a => a.AccountId == command.AccountId, cancellationToken);
-        if (!accountOwned)
-            {return Result.Failure<int>(AccountErrors.NotFound(command.AccountId));}
+        var newTransactions = new List<Transaction>();
+        var transactionIds = new List<int>();
 
-        if (command.CategoryId is { } categoryId)
+        foreach (var request in command.Requests)
         {
-            bool categoryVisible = await context.Categories
-                .VisibleTo(userContext.UserId)
-                .AnyAsync(c => c.CategoryId == categoryId, cancellationToken);
-            if (!categoryVisible)
-                {return Result.Failure<int>(CategoryErrors.NotFound(categoryId));}
-        }
+            bool accountOwned = await context.Accounts
+                .OwnedBy(userContext.UserId)
+                .AnyAsync(a => a.AccountId == request.AccountId, cancellationToken);
+            if (!accountOwned)
+            { return Result.Failure<List<int>>(AccountErrors.NotFound(request.AccountId)); }
 
-        Result<Transaction> created = Transaction.Create(
-            userContext.UserId,
-            command.TransactionType,
-            command.AccountId,
-            command.Description ?? string.Empty,
-            command.Amount,
-            command.Date,
-            command.CategoryId
-        );
-        if (created.IsFailure)
-            {return Result.Failure<int>(created.Error);}
+            if (request.CategoryId is { } categoryId)
+            {
+                bool categoryVisible = await context.Categories
+                    .VisibleTo(userContext.UserId)
+                    .AnyAsync(c => c.CategoryId == categoryId, cancellationToken);
+                if (!categoryVisible)
+                { return Result.Failure<List<int>>(CategoryErrors.NotFound(categoryId)); }
+            }
 
-        Transaction transaction = created.Value;
-        context.Transactions.Add(transaction);
+            Result<Transaction> created = Transaction.Create(
+                userContext.UserId,
+                request.TransactionType,
+                request.AccountId,
+                request.Description ?? string.Empty,
+                request.Amount,
+                request.Date,
+                request.CategoryId
+            );
+            if (created.IsFailure)
+            { return Result.Failure<List<int>>(created.Error); }
+
+            Transaction transaction = created.Value;
+            await context.Transactions.AddAsync(transaction, cancellationToken);
+            newTransactions.Add(transaction);
+            }
+
         await context.SaveChangesAsync(cancellationToken);
-        return transaction.Id;
+
+        return newTransactions.Select(t => t.Id).ToList();
     }
 }
