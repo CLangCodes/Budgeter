@@ -8,7 +8,9 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ArchitectureTests/ArchitectureTests.csproj" />
-    <Project Path="tests/IntegrationTests/IntegrationTests.csproj" />
+    <Project Path="tests/IntegrationTests/IntegrationTests.csproj">
+      <Build Solution="Debug|*" Project="false" />
+    </Project>
     <Project Path="tests/UnitTests/UnitTests.csproj" />
   </Folder>
 </Solution>

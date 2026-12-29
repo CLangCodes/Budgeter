@@ -1,14 +1,18 @@
-using Domain.Models;
-using Microsoft.EntityFrameworkCore;
 using Application.Abstractions.Data;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
-using Microsoft.AspNetCore.Identity;
-using Infrastructure.Identity;
+using Domain.Models;
 using Infrastructure.Authentication;
+using Infrastructure.DomainEvents;
+using Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
 
 namespace Infrastructure.Data;
 
-public class BBDbContext(DbContextOptions<BBDbContext> options) 
+public class BBDbContext(
+    DbContextOptions<BBDbContext> options,
+    IDomainEventsDispatcher domainEventsDispatcher) 
     : IdentityDbContext<
           ApplicationUser, 
           ApplicationRole, 
@@ -18,7 +22,7 @@ public class BBDbContext(DbContextOptions<BBDbContext> options)
           IdentityUserLogin<Guid>,
           IdentityRoleClaim<Guid>,
           IdentityUserToken<Guid>>(options), 
-        IApplicationDbContext
+      IApplicationDbContext
 {
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<BudgetItem> BudgetItems => Set<BudgetItem>();
@@ -45,5 +49,48 @@ public class BBDbContext(DbContextOptions<BBDbContext> options)
             if (type is not null)
                 entityType.SetSchema(Schemas.Identity);
         }
+    }
+
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        // When should you publish domain events?
+        //
+        // 1. BEFORE calling SaveChangesAsync
+        //     - domain events are part of the same transaction
+        //     - immediate consistency
+        // 2. AFTER calling SaveChangesAsync
+        //     - domain events are a separate transaction
+        //     - eventual consistency
+        //     - handlers can fail
+
+        List<IDomainEvent> domainEvents = ExtractDomainEvents();
+        int result = await base.SaveChangesAsync(cancellationToken);
+
+        await PublishDomainEventsAsync(domainEvents);
+
+        return result;
+    }
+
+    private async Task PublishDomainEventsAsync(IEnumerable<IDomainEvent> domainEvents)
+    {
+        await domainEventsDispatcher.DispatchAsync(domainEvents);
+    }
+
+    private List<IDomainEvent> ExtractDomainEvents()
+    {
+        var domainEvents = ChangeTracker
+            .Entries<Entity>()
+            .Select(entry => entry.Entity)
+            .SelectMany(entity =>
+            {
+                List<IDomainEvent> domainEvents = entity.DomainEvents;
+
+                entity.ClearDomainEvents();
+
+                return domainEvents;
+            })
+            .ToList();
+        return domainEvents;
     }
 }

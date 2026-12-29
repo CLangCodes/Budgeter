@@ -3,6 +3,7 @@ using Application.Users;
 using Application.Users.Roles;
 using Domain.Users;
 using Infrastructure.Data;
+using Infrastructure.DomainEvents;
 using Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ namespace Infrastructure.Authentication;
 internal sealed class IdentityService(
     BBDbContext context,
     IDateTimeProvider dateTimeProvider,
+    IDomainEventsDispatcher domainEventsDispatcher,
     UserManager<ApplicationUser> userManager,
     RoleManager<ApplicationRole> roleManager,
     SignInManager<ApplicationUser> signInManager,
@@ -40,6 +42,10 @@ internal sealed class IdentityService(
             return Result.Failure<TokenResponse>(UserErrors.LockedOut);
         if (!check.Succeeded)
             return Result.Failure<TokenResponse>(UserErrors.LoginFailed);
+
+        var domainEvents = new List<UserLoggedInDomainEvent>() { new(user.Id, dateTimeProvider.UtcNow) };
+        await domainEventsDispatcher.DispatchAsync(domainEvents);
+
 
         // Every login is its own session: a new family, independent of other devices.
         (string refreshToken, RefreshToken stored) = NewRefreshToken(user.Id, familyId: Guid.NewGuid());
@@ -287,8 +293,8 @@ internal sealed class IdentityService(
         var roles = await roleManager.Roles
             .Select(r => new { r.Id, r.Name })
             .ToListAsync();
-        return roles.Select(r => new RoleResponse { RoleId = r.Id, RoleName = r.Name }).ToList()
-            ?? new List<RoleResponse>();
+        return roles.Select(r => new RoleResponse { RoleId = r.Id, RoleName = r.Name ?? string.Empty }).ToList()
+            ?? [];
     }
     public async Task<Result<RoleResponse>> GetRoleById(Guid roleId)
     {
